@@ -138,8 +138,12 @@
               <input type="text" class="form-control" id="localizacao" name="localizacao" placeholder="Ex: Maputo, Beira">
             </div>
             <div class="mb-3">
-              <label class="form-label" for="desafios">Desafios actuais</label>
-              <textarea class="form-control" id="desafios" name="desafios" rows="3"></textarea>
+              <label class="form-label fw-semibold" for="desafios">Desafios actuais / Necessidades tecnológicas</label>
+              <textarea class="form-control" id="desafios" name="desafios" rows="5" maxlength="1000" wrap="soft" spellcheck="true" aria-describedby="desafiosAjuda desafiosContador" placeholder="Descreva os principais desafios tecnológicos da sua empresa. Ex.: falhas na rede, problemas de segurança informática, perda de dados, falta de backups, equipamentos desactualizados ou necessidade de suporte técnico."></textarea>
+              <div id="desafiosAjuda" class="form-text">Explique os problemas que pretende resolver ou os serviços tecnológicos de que necessita. Seja claro e específico. Campo opcional.</div>
+              <div class="d-flex justify-content-end mt-1">
+                <small id="desafiosContador" class="text-muted" aria-live="polite">0 / 1000 caracteres</small>
+              </div>
             </div>
             <button type="button" class="btn btn-sn-secondary btn-prev">Anterior</button>
             <button type="button" class="btn btn-sn-primary btn-next">Seguinte</button>

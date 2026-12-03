@@ -74,6 +74,22 @@
     var progress = document.getElementById('formProgress');
     var progressWrap = progress ? progress.parentElement : null;
     var indicators = Array.prototype.slice.call(document.querySelectorAll('[data-indicator]'));
+
+    // Contador de caracteres do campo Desafios
+    var desafiosInput = form.querySelector('#desafios');
+    var desafiosContador = document.getElementById('desafiosContador');
+
+    function atualizarContadorDesafios() {
+      if (!desafiosInput || !desafiosContador) return;
+      var limite = desafiosInput.maxLength > 0 ? desafiosInput.maxLength : 1000;
+      desafiosContador.textContent = desafiosInput.value.length + ' / ' + limite + ' caracteres';
+    }
+
+    if (desafiosInput) {
+      desafiosInput.addEventListener('input', atualizarContadorDesafios);
+      atualizarContadorDesafios();
+    }
+
     var total = steps.length;
     var current = 1;
 
@@ -149,12 +165,25 @@
         var input = fields[i];
         if (input.name === 'consentimento' || input.type === 'hidden') continue;
         var row = document.createElement('div');
-        row.className = 'sn-summary-row d-flex justify-content-between py-1 border-bottom';
         var lab = document.createElement('span');
-        lab.className = 'text-muted';
-        lab.textContent = input.name;
         var val = document.createElement('span');
-        val.className = 'fw-semibold text-end';
+
+        if (input.name === 'desafios') {
+          row.className = 'sn-summary-row py-2 border-bottom';
+          lab.className = 'text-muted d-block';
+          lab.textContent = 'Desafios actuais / Necessidades tecnológicas';
+          val.className = 'fw-semibold d-block text-start mt-1';
+          val.style.whiteSpace = 'pre-wrap';
+          val.style.overflowWrap = 'anywhere';
+          val.style.wordBreak = 'break-word';
+          val.style.maxWidth = '100%';
+        } else {
+          row.className = 'sn-summary-row d-flex justify-content-between py-1 border-bottom';
+          lab.className = 'text-muted';
+          lab.textContent = input.name;
+          val.className = 'fw-semibold text-end';
+        }
+
         val.textContent = valueOf(input);
         row.appendChild(lab);
         row.appendChild(val);
@@ -213,27 +242,21 @@
           dados[key] = value;
         });
 
-        dados._subject = 'Novo pedido de orçamento - CONNECTION MOZAMBIQUE';
-        dados._template = 'table';
-        dados._replyto = dados.email || '';
-        dados._url = window.location.href;
+        var apiBase = (window.CM_PUBLIC_API_URL || 'http://localhost:3001').replace(/\/+$/, '');
 
-        var resposta = await fetch(
-          'https://formsubmit.co/ajax/admin@connectionmozambique.com',
-          {
-            method: 'POST',
-            headers: {
-              'Content-Type': 'application/json',
-              'Accept': 'application/json'
-            },
-            body: JSON.stringify(dados)
-          }
-        );
+        var resposta = await fetch(apiBase + '/api/public/orcamentos', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'Accept': 'application/json'
+          },
+          body: JSON.stringify(dados)
+        });
 
         var resultado = await resposta.json();
 
-        if (!resposta.ok || String(resultado.success).toLowerCase() !== 'true') {
-          throw new Error(resultado.message || 'O serviço não confirmou o envio.');
+        if (!resposta.ok || resultado.sucesso !== true) {
+          throw new Error(resultado.mensagem || 'Não foi possível registar o pedido.');
         }
 
         notice.className = 'alert alert-success mt-3 cm-form-notice';
@@ -294,27 +317,21 @@
             dados[chave] = valor;
           });
 
-          dados._subject = 'Nova mensagem - CONNECTION MOZAMBIQUE';
-          dados._template = 'table';
-          dados._replyto = dados.email || '';
-          dados._url = window.location.href;
+          var apiBase = (window.CM_PUBLIC_API_URL || 'http://localhost:3001').replace(/\/+$/, '');
 
-          var resposta = await fetch(
-            'https://formsubmit.co/ajax/admin@connectionmozambique.com',
-            {
-              method: 'POST',
-              headers: {
-                'Content-Type': 'application/json',
-                'Accept': 'application/json'
-              },
-              body: JSON.stringify(dados)
-            }
-          );
+          var resposta = await fetch(apiBase + '/api/public/contactos', {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              'Accept': 'application/json'
+            },
+            body: JSON.stringify(dados)
+          });
 
           var resultado = await resposta.json();
 
-          if (!resposta.ok || String(resultado.success).toLowerCase() !== 'true') {
-            throw new Error(resultado.message || 'O serviço não confirmou o envio.');
+          if (!resposta.ok || resultado.sucesso !== true) {
+            throw new Error(resultado.mensagem || 'Não foi possível registar a mensagem.');
           }
 
           msg.className = 'alert alert-success mt-3';
@@ -391,8 +408,3 @@
     try { initCounters(); } catch (e) { console.warn('counters', e); }
   });
 })();
-
-
-
-
-

@@ -137,84 +137,294 @@
   <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
   <script src="js/admin-common.js"></script>
   <script>
-    let viewModal;
-    document.addEventListener('DOMContentLoaded', () => {
-      if (!requireAuth()) return;
-      document.getElementById('btnLogout').addEventListener('click', logout);
-      document.getElementById('btnRefresh').addEventListener('click', load);
-      viewModal = new bootstrap.Modal(document.getElementById('viewModal'));
-      load();
+let viewModal;
+
+const estadosOrcamento = [
+  'novo',
+  'lido',
+  'em_analise',
+  'respondido',
+  'concluido',
+  'cancelado'
+];
+
+const estadosContacto = [
+  'novo',
+  'lido',
+  'respondido',
+  'arquivado'
+];
+
+const nomesCampos = {
+  id: 'Identificação',
+  nome: 'Nome',
+  empresa: 'Empresa',
+  email: 'Email',
+  telefone: 'Telefone',
+  servico: 'Serviço',
+  urgencia: 'Urgência',
+  utilizadores: 'Número de utilizadores',
+  localizacao: 'Localização',
+  desafios: 'Desafios / Necessidades',
+  consentimento: 'Consentimento',
+  estado: 'Estado',
+  origem: 'Origem',
+  mensagem: 'Mensagem',
+  criado_em: 'Data de criação',
+  actualizado_em: 'Última actualização'
+};
+
+function escapar(valor) {
+  return String(valor ?? '—').replace(/[&<>"']/g, function (c) {
+    return {
+      '&': '&amp;',
+      '<': '&lt;',
+      '>': '&gt;',
+      '"': '&quot;',
+      "'": '&#39;'
+    }[c];
+  });
+}
+
+function nomeEstado(estado) {
+  const nomes = {
+    novo: 'Novo',
+    lido: 'Lido',
+    em_analise: 'Em análise',
+    respondido: 'Respondido',
+    concluido: 'Concluído',
+    cancelado: 'Cancelado',
+    arquivado: 'Arquivado'
+  };
+
+  return nomes[estado] || estado || 'Novo';
+}
+
+function opcoesEstado(estado, tipo) {
+  const estados = tipo === 'orc' ? estadosOrcamento : estadosContacto;
+
+  return estados.map(e =>
+    `<option value="${e}" ${e === estado ? 'selected' : ''}>${nomeEstado(e)}</option>`
+  ).join('');
+}
+
+document.addEventListener('DOMContentLoaded', () => {
+  if (!requireAuth()) return;
+
+  document.getElementById('btnLogout').addEventListener('click', logout);
+  document.getElementById('btnRefresh').addEventListener('click', load);
+
+  viewModal = new bootstrap.Modal(document.getElementById('viewModal'));
+
+  document.getElementById('tbody').addEventListener('click', tratarVisualizacao);
+  document.getElementById('contBody').addEventListener('click', tratarVisualizacao);
+
+  document.getElementById('tbody').addEventListener('change', tratarEstado);
+  document.getElementById('contBody').addEventListener('change', tratarEstado);
+
+  load();
+});
+
+async function load() {
+  const tbody = document.getElementById('tbody');
+  const contBody = document.getElementById('contBody');
+
+  tbody.innerHTML = '<tr><td colspan="7" class="text-center py-4">A carregar orçamentos...</td></tr>';
+  contBody.innerHTML = '<tr><td colspan="5" class="text-center py-4">A carregar mensagens...</td></tr>';
+
+  try {
+    const [resOrcamentos, resContactos] = await Promise.all([
+      apiRequest('/api/admin/orcamentos'),
+      apiRequest('/api/admin/contactos')
+    ]);
+
+    if (!resOrcamentos.sucesso || !resContactos.sucesso) {
+      throw new Error('A API não conseguiu carregar todos os registos.');
+    }
+
+    const orcs = resOrcamentos.dados || [];
+    const conts = resContactos.dados || [];
+
+    tbody.innerHTML = orcs.length ? orcs.map(o => `
+      <tr>
+        <td class="small text-nowrap">${escapar(formatDate(o.criado_em))}</td>
+        <td>${escapar(o.nome)}</td>
+        <td class="small">${escapar(o.empresa)}</td>
+        <td class="small">${escapar(o.email)}<br>${escapar(o.telefone)}</td>
+        <td class="small">${escapar(o.servico)}</td>
+        <td>
+          <span class="badge bg-${o.estado === 'novo' ? 'primary' : 'secondary'}">
+            ${escapar(nomeEstado(o.estado))}
+          </span>
+        </td>
+        <td class="text-end text-nowrap">
+          <button class="btn btn-outline-secondary btn-icon btn-view"
+            data-type="orc" data-id="${Number(o.id)}" title="Ver detalhes">
+            <i class="bi bi-eye"></i>
+          </button>
+          <select class="form-select form-select-sm status-select d-inline-block"
+            style="width:auto;max-width:145px"
+            data-type="orc" data-id="${Number(o.id)}"
+            aria-label="Alterar estado do orçamento">
+            ${opcoesEstado(o.estado, 'orc')}
+          </select>
+        </td>
+      </tr>
+    `).join('') : '<tr><td colspan="7" class="text-center text-muted py-4">Nenhum pedido de orçamento encontrado na base de dados.</td></tr>';
+
+    contBody.innerHTML = conts.length ? conts.map(c => `
+      <tr>
+        <td class="small text-nowrap">${escapar(formatDate(c.criado_em))}</td>
+        <td class="small">${escapar(c.nome)}<br><span class="text-muted">${escapar(c.email)}</span></td>
+        <td class="small text-truncate" style="max-width:220px">${escapar((c.mensagem || '').slice(0, 80))}</td>
+        <td>
+          <span class="badge bg-${c.estado === 'novo' ? 'primary' : 'secondary'}">
+            ${escapar(nomeEstado(c.estado))}
+          </span>
+        </td>
+        <td class="text-end text-nowrap">
+          <button class="btn btn-outline-secondary btn-icon btn-view"
+            data-type="cont" data-id="${Number(c.id)}" title="Ver mensagem">
+            <i class="bi bi-eye"></i>
+          </button>
+          <select class="form-select form-select-sm status-select d-inline-block"
+            style="width:auto;max-width:145px"
+            data-type="cont" data-id="${Number(c.id)}"
+            aria-label="Alterar estado da mensagem">
+            ${opcoesEstado(c.estado, 'cont')}
+          </select>
+        </td>
+      </tr>
+    `).join('') : '<tr><td colspan="5" class="text-center text-muted py-4">Nenhuma mensagem de contacto encontrada na base de dados.</td></tr>';
+
+    window.cmOrcamentosAPI = orcs;
+    window.cmContactosAPI = conts;
+
+    abrirRegistoDaNotificacao();
+
+  } catch (erro) {
+    console.error('Erro ao carregar dados administrativos:', erro);
+
+    tbody.innerHTML = `
+      <tr><td colspan="7" class="text-center text-danger py-4">
+        Erro ao carregar orçamentos: ${escapar(erro.message)}
+      </td></tr>`;
+
+    contBody.innerHTML = `
+      <tr><td colspan="5" class="text-center text-danger py-4">
+        Erro ao carregar mensagens: ${escapar(erro.message)}
+      </td></tr>`;
+  }
+}
+
+let cmNotificacaoAberta = false;
+
+function abrirRegistoDaNotificacao() {
+  if (cmNotificacaoAberta) return;
+
+  const parametros = new URLSearchParams(window.location.search);
+  const tipoRecebido = parametros.get('tipo');
+  const id = Number(parametros.get('id'));
+
+  if (!['orcamento', 'contacto'].includes(tipoRecebido)) return;
+  if (!Number.isInteger(id) || id < 1) return;
+
+  const botao = document.createElement('button');
+
+  botao.className = 'btn-view';
+  botao.dataset.type = tipoRecebido === 'orcamento' ? 'orc' : 'cont';
+  botao.dataset.id = String(id);
+
+  const eventoSimulado = {
+    target: {
+      closest: function() {
+        return botao;
+      }
+    }
+  };
+
+  const lista = tipoRecebido === 'orcamento'
+    ? (window.cmOrcamentosAPI || [])
+    : (window.cmContactosAPI || []);
+
+  const encontrado = lista.some(function(registo) {
+    return Number(registo.id) === id;
+  });
+
+  if (!encontrado) {
+    console.warn('Registo da notificação não encontrado:', tipoRecebido, id);
+    return;
+  }
+
+  cmNotificacaoAberta = true;
+  tratarVisualizacao(eventoSimulado);
+}
+
+function tratarVisualizacao(evento) {
+  const botao = evento.target.closest('.btn-view');
+
+  if (!botao) return;
+
+  const tipo = botao.dataset.type;
+  const id = Number(botao.dataset.id);
+
+  const lista = tipo === 'orc'
+    ? (window.cmOrcamentosAPI || [])
+    : (window.cmContactosAPI || []);
+
+  const item = lista.find(registo => Number(registo.id) === id);
+
+  if (!item) return;
+
+  document.getElementById('viewBody').innerHTML =
+    Object.entries(item).map(([chave, valor]) => `
+      <div class="mb-3">
+        <strong class="text-muted small">${escapar(nomesCampos[chave] || chave)}</strong>
+        <div style="white-space:pre-wrap;overflow-wrap:anywhere">${escapar(valor)}</div>
+      </div>
+    `).join('');
+
+  viewModal.show();
+
+  if (item.estado === 'novo') {
+    actualizarEstado(tipo, id, 'lido');
+  }
+}
+
+async function tratarEstado(evento) {
+  const select = evento.target.closest('.status-select');
+
+  if (!select) return;
+
+  const tipo = select.dataset.type;
+  const id = Number(select.dataset.id);
+  const estado = select.value;
+
+  await actualizarEstado(tipo, id, estado);
+}
+
+async function actualizarEstado(tipo, id, estado) {
+  const recurso = tipo === 'orc' ? 'orcamentos' : 'contactos';
+
+  try {
+    const resultado = await apiRequest(`/api/admin/${recurso}/${id}`, {
+      method: 'PATCH',
+      body: JSON.stringify({ estado })
     });
 
-    function load() {
-      const orcs = getOrcamentos();
-      document.getElementById('tbody').innerHTML = orcs.length ? orcs.map((o, i) => `
-        <tr>
-          <td class="small text-nowrap">${formatDate(o.ts)}</td>
-          <td>${o.nome || '—'}</td>
-          <td class="small">${o.empresa || '—'}</td>
-          <td class="small">${o.email || ''}<br>${o.telefone || ''}</td>
-          <td class="small">${o.servico || '—'}</td>
-          <td><span class="badge bg-${o.status==='novo'?'primary':o.status==='lido'?'secondary':'success'}">${o.status||'novo'}</span></td>
-          <td class="text-end text-nowrap">
-            <button class="btn btn-outline-secondary btn-icon btn-view" data-type="orc" data-i="${i}" title="Ver"><i class="bi bi-eye"></i></button>
-            <button class="btn btn-outline-success btn-icon btn-status" data-type="orc" data-i="${i}" title="Marcar lido"><i class="bi bi-check2"></i></button>
-            <button class="btn btn-outline-danger btn-icon btn-del" data-type="orc" data-i="${i}" title="Eliminar"><i class="bi bi-trash"></i></button>
-          </td>
-        </tr>`).join('') : '<tr><td colspan="7" class="text-center text-muted py-4">Nenhum pedido de orçamento ainda. Os pedidos feitos em orcamento.html aparecem aqui.</td></tr>';
-
-      const conts = getContactos();
-      document.getElementById('contBody').innerHTML = conts.length ? conts.map((c, i) => `
-        <tr>
-          <td class="small text-nowrap">${formatDate(c.ts)}</td>
-          <td class="small">${c.nome || c.email || '—'}<br><span class="text-muted">${c.email||''}</span></td>
-          <td class="small text-truncate" style="max-width:220px">${(c.mensagem||c.message||'—').slice(0,80)}</td>
-          <td><span class="badge bg-${c.status==='novo'?'primary':'secondary'}">${c.status||'novo'}</span></td>
-          <td class="text-end text-nowrap">
-            <button class="btn btn-outline-secondary btn-icon btn-view" data-type="cont" data-i="${i}" title="Ver"><i class="bi bi-eye"></i></button>
-            <button class="btn btn-outline-danger btn-icon btn-del" data-type="cont" data-i="${i}" title="Eliminar"><i class="bi bi-trash"></i></button>
-          </td>
-        </tr>`).join('') : '<tr><td colspan="5" class="text-center text-muted py-4">Nenhuma mensagem de contacto.</td></tr>';
-
-      document.querySelectorAll('.btn-view').forEach(b => b.addEventListener('click', () => {
-        const list = b.dataset.type === 'orc' ? getOrcamentos() : getContactos();
-        const item = list[+b.dataset.i];
-        if (!item) return;
-        document.getElementById('viewBody').innerHTML = Object.keys(item).filter(k => k !== 'meta').map(k =>
-          `<div class="mb-2"><strong class="text-muted small">${k}</strong><div>${item[k]}</div></div>`
-        ).join('');
-        viewModal.show();
-        if (item.status === 'novo') {
-          item.status = 'lido';
-          if (b.dataset.type === 'orc') localStorage.setItem('cm_site_orcamentos', JSON.stringify(list));
-          else localStorage.setItem('cm_site_contactos', JSON.stringify(list));
-        }
-      }));
-
-      document.querySelectorAll('.btn-status').forEach(b => b.addEventListener('click', () => {
-        const list = getOrcamentos();
-        if (list[+b.dataset.i]) {
-          list[+b.dataset.i].status = 'lido';
-          localStorage.setItem('cm_site_orcamentos', JSON.stringify(list));
-          load();
-        }
-      }));
-
-      document.querySelectorAll('.btn-del').forEach(b => b.addEventListener('click', () => {
-        if (!confirm('Eliminar este registo?')) return;
-        if (b.dataset.type === 'orc') {
-          const list = getOrcamentos();
-          list.splice(+b.dataset.i, 1);
-          localStorage.setItem('cm_site_orcamentos', JSON.stringify(list));
-        } else {
-          const list = getContactos();
-          list.splice(+b.dataset.i, 1);
-          localStorage.setItem('cm_site_contactos', JSON.stringify(list));
-        }
-        load();
-      }));
+    if (!resultado.sucesso) {
+      throw new Error(resultado.mensagem || 'Não foi possível actualizar o estado.');
     }
-  </script>
+
+    await load();
+
+  } catch (erro) {
+    console.error('Erro ao actualizar estado:', erro);
+    alert('Não foi possível actualizar o registo: ' + erro.message);
+    await load();
+  }
+}
+</script>
 <script>
 
     document.querySelectorAll('.nav-group-toggle').forEach(function(btn){
